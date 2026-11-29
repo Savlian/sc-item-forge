@@ -1,30 +1,31 @@
 #!/usr/bin/env python3
-"""Pull FleetYards equipment dataset and build normalized JSON for sc-item-forge.
+"""Pull FleetYards datasets (equipment + components) and build normalized JSON for sc-item-forge.
 
 Usage: python3 tools/fetch_data.py
-Writes: data/equipment.json (raw, deduped) + data/items.json (normalized index)
+Writes: data/equipment.json (raw equipment), data/components.json (raw components),
+        data/items.json (normalized index, both sources)
 """
-import json, glob, os, sys, time, urllib.request
+import json, os, time, urllib.request
 
-BASE = "https://api.fleetyards.net/v1/equipment"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data")
 
-def fetch_page(page):
-    url = f"{BASE}?perPage=100&page={page}"
-    with urllib.request.urlopen(url, timeout=20) as r:
-        return json.load(r).get("items", [])
+ENDPOINTS = {
+    "equipment": "https://api.fleetyards.net/v1/equipment",
+    "components": "https://api.fleetyards.net/v1/components",
+}
 
-def fetch_all():
+def fetch_all(url):
     items, page = [], 1
     while True:
-        batch = fetch_page(page)
-        print(f"page {page}: {len(batch)}")
+        with urllib.request.urlopen(f"{url}?perPage=100&page={page}", timeout=30) as r:
+            batch = json.load(r).get("items", [])
+        print(f"  page {page}: {len(batch)}")
         if not batch:
             break
         items += batch
         page += 1
-        time.sleep(1)
+        time.sleep(0.5)
     seen, dedup = set(), []
     for i in items:
         if i["id"] not in seen:
@@ -32,7 +33,18 @@ def fetch_all():
             dedup.append(i)
     return dedup
 
-def normalize(items):
+def _shops(i):
+    return [
+        {
+            "shop": s.get("shop", {}).get("name"),
+            "location": s.get("location") or ((s.get("shop") or {}).get("location") or {}).get("name"),
+            "planet": (((s.get("shop") or {}).get("location") or {}).get("parentName")),
+            "price": _num(s.get("price")),
+        }
+        for s in ((i.get("availability") or {}).get("soldAt") or [])
+    ]
+
+def normalize_equipment(items):
     out = []
     for i in items:
         n = {
@@ -54,19 +66,71 @@ def normalize(items):
             "radiationScrubRate": _num(i.get("radiationScrubRate")),
             "storage": _num(i.get("storage")),
             "capacity": ((i.get("inventory") or {}).get("capacity")),
-            "shops": [
-                {
-                    "shop": s.get("shop", {}).get("name"),
-                    "location": s.get("location") or ((s.get("shop") or {}).get("location") or {}).get("name"),
-                    "planet": (((s.get("shop") or {}).get("location") or {}).get("parentName")),
-                    "price": _num(s.get("price")),
-                }
-                for s in ((i.get("availability") or {}).get("soldAt") or [])
-            ],
+            "shops": _shops(i),
             "retired": bool(i.get("retired")),
             "updated": i.get("updatedAt"),
         }
         n = {k: v for k, v in n.items() if v is not None}
+        out.append(n)
+    return out
+
+def normalize_components(items):
+    """Ship components: guns, missiles, turrets, shields, quantum drives, coolers, power plants, etc."""
+    out = []
+    for i in items:
+        td = i.get("typeData") or {}
+        n = {
+            "name": i.get("name"),
+            "slug": i.get("slug"),
+            "desc": (i.get("description") or "").strip() or None,
+            "type": "component",
+            "typeLabel": "Component",
+            "itemType": i.get("type"),          # WeaponGun / Shield / QuantumDrive / Cooler ...
+            "subType": i.get("subType"),
+            "grade": _num(i.get("grade")),
+            "gradeLabel": i.get("gradeLabel"),
+            "size": _num(i.get("size")),
+            "itemClass": i.get("itemClassLabel"),
+            "manufacturer": (i.get("manufacturer") or {}).get("name") if isinstance(i.get("manufacturer"), dict) else i.get("manufacturer"),
+            "durability": td.get("durability") or td.get("lifetime"),
+            "health": td.get("health"),
+            "powerDraw": _num(td.get("powerConsumption") or td.get("powerBase")),
+            "shops": _shops(i),
+            "retired": bool(i.get("retired")),
+            "hidden": bool(i.get("hidden")),
+            "updated": i.get("updatedAt"),
+        }
+        # type-specific performance stats
+        if td.get("fireRate"):
+            n["fireRate"] = _num(td["fireRate"])
+        if td.get("range"):
+            n["range"] = _num(td["range"])
+        if td.get("speed"):
+            n["projectileSpeed"] = _num(td["speed"])
+        if td.get("maxAmmo"):
+            n["maxAmmo"] = _num(td["maxAmmo"])
+        dps_dmg = td.get("damagePerShot")
+        if isinstance(dps_dmg, dict):
+            total = sum(v for v in dps_dmg.values() if isinstance(v, (int, float)))
+            if total:
+                n["damagePerShot"] = _num(total)
+                if n.get("fireRate"):
+                    n["dps"] = _num(total * td["fireRate"])
+        elif isinstance(dps_dmg, (int, float)):
+            n["damagePerShot"] = _num(dps_dmg)
+            if n.get("fireRate"):
+                n["dps"] = _num(dps_dmg * td["fireRate"])
+        if td.get("coolingRate"):
+            n["coolingRate"] = _num(td["coolingRate"])
+        if td.get("maxHealth"):
+            n["shieldHealth"] = _num(td["maxHealth"])
+        if td.get("maxRegen"):
+            n["shieldRegen"] = _num(td["maxRegen"])
+        if td.get("quantumSpoolTime") or td.get("spoolTime"):
+            n["spoolTime"] = _num(td.get("quantumSpoolTime") or td.get("spoolTime"))
+        if td.get("quantumRange") or td.get("range"):
+            n["quantumRange"] = _num(td.get("quantumRange") or td.get("range"))
+        n = {k: v for k, v in n.items() if v is not None and v != 0 or k in ("name", "slug", "type", "typeLabel", "retired")}
         out.append(n)
     return out
 
@@ -79,7 +143,12 @@ def _num(v):
 
 if __name__ == "__main__":
     os.makedirs(DATA, exist_ok=True)
-    items = fetch_all()
-    json.dump(items, open(os.path.join(DATA, "equipment.json"), "w"))
-    json.dump(normalize(items), open(os.path.join(DATA, "items.json"), "w"))
-    print(f"total: {len(items)} -> data/equipment.json + data/items.json")
+    raw_e = fetch_all(ENDPOINTS["equipment"])
+    print(f"equipment: {len(raw_e)}")
+    json.dump(raw_e, open(os.path.join(DATA, "equipment.json"), "w"))
+    raw_c = fetch_all(ENDPOINTS["components"])
+    print(f"components: {len(raw_c)}")
+    json.dump(raw_c, open(os.path.join(DATA, "components.json"), "w"))
+    items = normalize_equipment(raw_e) + normalize_components(raw_c)
+    json.dump(items, open(os.path.join(DATA, "items.json"), "w"))
+    print(f"total: {len(items)} -> data/items.json")

@@ -9,14 +9,27 @@ const FIELDS = [
   ['itemType', 'Class', 'text'],
   ['slot', 'Slot', 'text'],
   ['grade', 'Grade', 'num'],
+  ['gradeLabel', 'Grade (letter)', 'text'],
   ['size', 'Size', 'num'],
   ['damageReduction', 'Dmg Reduction %', 'num'],
+  ['dps', 'DPS', 'num'],
+  ['damagePerShot', 'Damage/Shot', 'num'],
+  ['fireRate', 'Fire Rate (rpm)', 'num'],
+  ['projectileSpeed', 'Proj Speed (m/s)', 'num'],
+  ['range', 'Range (m)', 'num'],
+  ['maxAmmo', 'Max Ammo', 'num'],
+  ['shieldHealth', 'Shield HP', 'num'],
+  ['shieldRegen', 'Shield Regen', 'num'],
+  ['coolingRate', 'Cooling Rate', 'num'],
+  ['powerDraw', 'Power Draw', 'num'],
+  ['durability', 'Durability', 'num'],
   ['temperatureRating', 'Temp Rating', 'text'],
   ['radiationProtection', 'Rad Protection', 'num'],
   ['radiationScrubRate', 'Rad Scrub Rate', 'num'],
   ['volume', 'Volume (m³)', 'num'],
   ['storage', 'Storage (µSCU)', 'num'],
   ['capacity', 'Inv Capacity', 'num'],
+  ['itemClass', 'Class Grade', 'text'],
   ['manufacturer', 'Manufacturer', 'text'],
 ];
 
@@ -31,8 +44,9 @@ async function load() {
   const r = await fetch('/api/items?limit=1000&active=1&sort=name');
   const d = await r.json();
   ALL = d.items;
-  $('#status').textContent = `${d.total}+ items loaded (showing first 1000 — refine filters)`;
+  $('#status').textContent = `${d.total} items in dataset (showing first 1000 — refine filters or search)`;
   buildSlotFilter();
+  buildClassFilter();
   render();
 }
 
@@ -46,19 +60,34 @@ function buildSlotFilter() {
   }
 }
 
+function buildClassFilter() {
+  const sel = $('#classFilter');
+  if (!sel) return;
+  const classes = [...new Set(ALL.map(i => i.itemType).filter(Boolean))].sort();
+  for (const c of classes) {
+    const o = document.createElement('option');
+    o.value = c; o.textContent = c;
+    sel.appendChild(o);
+  }
+}
+
 function filtered() {
   const q = $('#q').value.toLowerCase().trim();
   const t = $('#typeFilter').value;
   const slot = $('#slotFilter').value;
+  const cls = $('#classFilter') ? $('#classFilter').value : '';
+  const hideRetired = $('#activeOnly') && $('#activeOnly').checked;
   const sort = $('#sortSel').value;
   let items = ALL;
   if (t) items = items.filter(i => i.type === t);
   if (slot) items = items.filter(i => i.slot === slot);
+  if (cls) items = items.filter(i => i.itemType === cls);
+  if (hideRetired) items = items.filter(i => !i.retired);
   if (q) items = items.filter(i =>
     (i.name || '').toLowerCase().includes(q) ||
     (i.manufacturer || '').toLowerCase().includes(q) ||
     (i.subType || '').toLowerCase().includes(q));
-  if (sort === 'dr') items = [...items].sort((a, b) => (b.damageReduction || 0) - (a.damageReduction || 0));
+  if (sort === 'dr') items = [...items].sort((a, b) => ((b.damageReduction || b.dps || 0)) - ((a.damageReduction || a.dps || 0)));
   else if (sort === 'weight') items = [...items].sort((a, b) => (a.volume || 0) - (b.volume || 0));
   else items = [...items].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   return items;
@@ -73,6 +102,8 @@ function render() {
     c.className = 'card' + (compare.includes(i.slug) ? ' sel' : '');
     const stats = [];
     if (i.damageReduction !== undefined) stats.push(`<b>${i.damageReduction}%</b> DR`);
+    if (i.dps !== undefined) stats.push(`<b>${i.dps.toLocaleString()}</b> DPS`);
+    if (i.shieldHealth !== undefined) stats.push(`<b>${i.shieldHealth.toLocaleString()}</b> shield`);
     if (i.temperatureRating) stats.push(`<b>${i.temperatureRating}</b>`);
     if (i.slot) stats.push(i.slot);
     c.innerHTML = `<h3>${esc(i.name)}</h3><div class="mfg">${esc(i.manufacturer || '—')}</div>
@@ -159,6 +190,6 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   $('#compare').hidden = t.dataset.tab !== 'compare';
   if (t.dataset.tab === 'compare') renderCompare();
 });
-['q', 'typeFilter', 'slotFilter', 'sortSel'].forEach(id => $('#' + id).addEventListener('input', render));
+['q', 'typeFilter', 'slotFilter', 'classFilter', 'sortSel', 'activeOnly'].forEach(id => $('#' + id).addEventListener('input', render));
 
 load();

@@ -27,6 +27,8 @@ function filterItems(q) {
   let items = raw;
   const t = q.get('type');
   if (t) items = items.filter(i => i.type === t);
+  const it = q.get('itemType');
+  if (it) items = items.filter(i => (i.itemType || '').toLowerCase() === it.toLowerCase());
   const slot = q.get('slot');
   if (slot) items = items.filter(i => (i.slot || '').toLowerCase() === slot.toLowerCase());
   const s = (q.get('q') || '').toLowerCase().trim();
@@ -35,7 +37,7 @@ function filterItems(q) {
   if (!isNaN(minDR)) items = items.filter(i => (i.damageReduction || 0) >= minDR);
   if (q.get('active') === '1') items = items.filter(i => !i.retired);
   const sort = q.get('sort');
-  if (sort === 'dr') items.sort((a, b) => (b.damageReduction || 0) - (a.damageReduction || 0));
+  if (sort === 'dr') items.sort((a, b) => (b.damageReduction || b.dps || 0) - (a.damageReduction || a.dps || 0));
   else if (sort === 'name') items.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   else if (sort === 'weight') items.sort((a, b) => (a.volume || 0) - (b.volume || 0));
   return items;
