@@ -78,13 +78,42 @@ function render() {
     c.innerHTML = `<h3>${esc(i.name)}</h3><div class="mfg">${esc(i.manufacturer || '—')}</div>
       <div class="tags"><span class="pill">${esc(i.itemType || '')}</span>${i.retired ? '<span class="pill hot">retired</span>' : ''}</div>
       <div class="statline">${stats.join(' · ')}</div>`;
-    c.onclick = () => toggleCompare(i.slug);
+    c.onclick = (e) => { e.stopPropagation(); openDetail(i.slug); };
     g.appendChild(c);
   }
   $('#cmpCount').textContent = compare.length;
 }
 
 function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+let dpSlug = null;
+async function openDetail(slug) {
+  dpSlug = slug;
+  const i = await fetch('/api/item/' + slug).then(r => r.json());
+  if (dpSlug !== slug) return;
+  $('#dpName').textContent = i.name || '';
+  const stats = FIELDS.filter(([k]) => i[k] !== undefined && i[k] !== null)
+    .map(([k, label]) => `<div class="dpStat"><div class="k">${label}</div><div class="v">${fmt(i[k])}</div></div>`).join('');
+  const shops = (i.shops || []).map(s =>
+    `<div class="dpShop"><div><div class="loc">${esc(s.shop || '—')}</div><div class="sub">${esc([s.location, s.planet].filter(Boolean).join(' · ') || 'location unknown')}</div></div><div class="price">${s.price != null ? '₡ ' + s.price.toLocaleString() : ''}</div></div>`
+  ).join('');
+  $('#dpBody').innerHTML = `
+    ${i.desc ? `<div class="dpDesc">${esc(i.desc)}</div>` : ''}
+    <div class="dpSec"><h4>Stats</h4><div class="dpStats">${stats}</div></div>
+    ${shops ? `<div class="dpSec"><h4>Sold at (${(i.shops||[]).length})</h4>${shops}</div>` : '<div class="dpSec"><h4>Availability</h4><p style="color:var(--dim);font-size:13px">No vendor listings recorded.</p></div>'}
+    <div class="dpActions"><button id="dpCompare" class="${compare.includes(slug) ? 'on' : ''}">${compare.includes(slug) ? '✓ In Compare' : 'Add to Compare'}</button></div>`;
+  document.getElementById('dpCompare').onclick = async () => { await toggleCompare(slug); openDetail(slug); };
+  $('#detailPanel').classList.add('open');
+  $('#dpOverlay').classList.add('show');
+}
+function closeDetail() {
+  dpSlug = null;
+  $('#detailPanel').classList.remove('open');
+  $('#dpOverlay').classList.remove('show');
+}
+$('#dpClose').onclick = closeDetail;
+$('#dpOverlay').onclick = closeDetail;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
 
 async function toggleCompare(slug) {
   const idx = compare.indexOf(slug);

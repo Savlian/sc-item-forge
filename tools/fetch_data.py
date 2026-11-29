@@ -54,6 +54,15 @@ def normalize(items):
             "radiationScrubRate": _num(i.get("radiationScrubRate")),
             "storage": _num(i.get("storage")),
             "capacity": ((i.get("inventory") or {}).get("capacity")),
+            "shops": [
+                {
+                    "shop": s.get("shop", {}).get("name"),
+                    "location": s.get("location") or ((s.get("shop") or {}).get("location") or {}).get("name"),
+                    "planet": (((s.get("shop") or {}).get("location") or {}).get("parentName")),
+                    "price": _num(s.get("price")),
+                }
+                for s in ((i.get("availability") or {}).get("soldAt") or [])
+            ],
             "retired": bool(i.get("retired")),
             "updated": i.get("updatedAt"),
         }
