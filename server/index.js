@@ -36,8 +36,14 @@ function filterItems(q) {
   const minDR = parseFloat(q.get('minDR'));
   if (!isNaN(minDR)) items = items.filter(i => (i.damageReduction || 0) >= minDR);
   if (q.get('active') === '1') items = items.filter(i => !i.retired);
+  if (q.get('available') === '1') items = items.filter(i => (i.shops || []).length > 0 || i.priceAuec != null);
   const sort = q.get('sort');
   if (sort === 'dr') items.sort((a, b) => (b.damageReduction || b.dps || 0) - (a.damageReduction || a.dps || 0));
+  else if (sort === 'price') items.sort((a, b) => {
+    const pa = a.priceAuec != null ? a.priceAuec : Math.min(...(a.shops || [{ price: Infinity }]).map(s => s.price ?? Infinity));
+    const pb = b.priceAuec != null ? b.priceAuec : Math.min(...(b.shops || [{ price: Infinity }]).map(s => s.price ?? Infinity));
+    return pa - pb;
+  });
   else if (sort === 'name') items.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   else if (sort === 'weight') items.sort((a, b) => (a.volume || 0) - (b.volume || 0));
   return items;

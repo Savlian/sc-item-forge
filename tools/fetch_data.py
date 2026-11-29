@@ -13,6 +13,7 @@ DATA = os.path.join(HERE, "data")
 ENDPOINTS = {
     "equipment": "https://api.fleetyards.net/v1/equipment",
     "components": "https://api.fleetyards.net/v1/components",
+    "models": "https://api.fleetyards.net/v1/models",
 }
 
 def fetch_all(url):
@@ -134,6 +135,41 @@ def normalize_components(items):
         out.append(n)
     return out
 
+def normalize_ships(items):
+    """Ships/vehicles from /v1/models."""
+    out = []
+    for i in items:
+        m = i.get("metrics") or {}
+        sp = i.get("speeds") or {}
+        n = {
+            "name": i.get("name"),
+            "slug": i.get("slug"),
+            "desc": (i.get("description") or "").strip() or None,
+            "type": "ship",
+            "typeLabel": "Ship",
+            "itemType": i.get("classificationLabel") or i.get("classification"),
+            "manufacturer": (i.get("manufacturer") or {}).get("name"),
+            "crew": ((i.get("crew") or {}).get("value")),
+            "cargo": _num(m.get("maxCargo") or m.get("cargo")),
+            "length": _num(m.get("length")),
+            "beam": _num(m.get("beam")),
+            "height": _num(m.get("height")),
+            "mass": _num(m.get("mass")),
+            "beds": _num(m.get("beds")),
+            "scmSpeed": _num(sp.get("scmSpeed")),
+            "maxSpeed": _num(sp.get("maxSpeed")),
+            "hydrogenFuel": _num(m.get("hydrogenFuelTankSize")),
+            "priceAuec": _num(i.get("price")),
+            "pledgePrice": _num(i.get("pledgePrice")),
+            "productionStatus": i.get("productionStatus"),
+            "inGame": bool(i.get("inGame")),
+            "foci": i.get("fociLabels") or None,
+            "updated": i.get("updatedAt"),
+        }
+        n = {k: v for k, v in n.items() if v is not None or k in ("name", "slug", "type", "typeLabel")}
+        out.append(n)
+    return out
+
 def _num(v):
     try:
         f = float(v)
@@ -149,6 +185,9 @@ if __name__ == "__main__":
     raw_c = fetch_all(ENDPOINTS["components"])
     print(f"components: {len(raw_c)}")
     json.dump(raw_c, open(os.path.join(DATA, "components.json"), "w"))
-    items = normalize_equipment(raw_e) + normalize_components(raw_c)
+    raw_m = fetch_all(ENDPOINTS["models"])
+    print(f"models: {len(raw_m)}")
+    json.dump(raw_m, open(os.path.join(DATA, "models.json"), "w"))
+    items = normalize_equipment(raw_e) + normalize_components(raw_c) + normalize_ships(raw_m)
     json.dump(items, open(os.path.join(DATA, "items.json"), "w"))
     print(f"total: {len(items)} -> data/items.json")

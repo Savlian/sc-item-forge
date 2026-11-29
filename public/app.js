@@ -29,6 +29,19 @@ const FIELDS = [
   ['volume', 'Volume (m³)', 'num'],
   ['storage', 'Storage (µSCU)', 'num'],
   ['capacity', 'Inv Capacity', 'num'],
+  ['scmSpeed', 'SCM Speed (m/s)', 'num'],
+  ['maxSpeed', 'Max Speed (m/s)', 'num'],
+  ['crew', 'Crew', 'num'],
+  ['cargo', 'Cargo (SCU)', 'num'],
+  ['beds', 'Beds', 'num'],
+  ['length', 'Length (m)', 'num'],
+  ['beam', 'Beam (m)', 'num'],
+  ['height', 'Height (m)', 'num'],
+  ['mass', 'Mass (kg)', 'num'],
+  ['hydrogenFuel', 'H2 Fuel', 'num'],
+  ['priceAuec', 'Price (auec)', 'num'],
+  ['pledgePrice', 'Pledge (USD)', 'num'],
+  ['productionStatus', 'Status', 'text'],
   ['itemClass', 'Class Grade', 'text'],
   ['manufacturer', 'Manufacturer', 'text'],
 ];
@@ -77,18 +90,25 @@ function filtered() {
   const slot = $('#slotFilter').value;
   const cls = $('#classFilter') ? $('#classFilter').value : '';
   const hideRetired = $('#activeOnly') && $('#activeOnly').checked;
+  const availOnly = $('#availOnly') && $('#availOnly').checked;
   const sort = $('#sortSel').value;
   let items = ALL;
   if (t) items = items.filter(i => i.type === t);
   if (slot) items = items.filter(i => i.slot === slot);
   if (cls) items = items.filter(i => i.itemType === cls);
   if (hideRetired) items = items.filter(i => !i.retired);
+  if (availOnly) items = items.filter(i => (i.shops || []).length > 0 || i.priceAuec != null);
   if (q) items = items.filter(i =>
     (i.name || '').toLowerCase().includes(q) ||
     (i.manufacturer || '').toLowerCase().includes(q) ||
     (i.subType || '').toLowerCase().includes(q));
   if (sort === 'dr') items = [...items].sort((a, b) => ((b.damageReduction || b.dps || 0)) - ((a.damageReduction || a.dps || 0)));
   else if (sort === 'weight') items = [...items].sort((a, b) => (a.volume || 0) - (b.volume || 0));
+  else if (sort === 'price') items = [...items].sort((a, b) => {
+    const pa = a.priceAuec != null ? a.priceAuec : Math.min(...((a.shops || [{ price: Infinity }]).map(s => s.price ?? Infinity)));
+    const pb = b.priceAuec != null ? b.priceAuec : Math.min(...((b.shops || [{ price: Infinity }]).map(s => s.price ?? Infinity)));
+    return pa - pb;
+  });
   else items = [...items].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   return items;
 }
@@ -105,6 +125,9 @@ function render() {
     if (i.dps !== undefined) stats.push(`<b>${i.dps.toLocaleString()}</b> DPS`);
     if (i.shieldHealth !== undefined) stats.push(`<b>${i.shieldHealth.toLocaleString()}</b> shield`);
     if (i.temperatureRating) stats.push(`<b>${i.temperatureRating}</b>`);
+    if (i.cargo !== undefined) stats.push(`<b>${i.cargo}</b> SCU`);
+    if (i.crew !== undefined) stats.push(`crew <b>${i.crew}</b>`);
+    if (i.maxSpeed !== undefined) stats.push(`<b>${i.maxSpeed}</b> m/s`);
     if (i.slot) stats.push(i.slot);
     c.innerHTML = `<h3>${esc(i.name)}</h3><div class="mfg">${esc(i.manufacturer || '—')}</div>
       <div class="tags"><span class="pill">${esc(i.itemType || '')}</span>${i.retired ? '<span class="pill hot">retired</span>' : ''}</div>
@@ -190,6 +213,6 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   $('#compare').hidden = t.dataset.tab !== 'compare';
   if (t.dataset.tab === 'compare') renderCompare();
 });
-['q', 'typeFilter', 'slotFilter', 'classFilter', 'sortSel', 'activeOnly'].forEach(id => $('#' + id).addEventListener('input', render));
+['q', 'typeFilter', 'slotFilter', 'classFilter', 'sortSel', 'activeOnly', 'availOnly'].forEach(id => $('#' + id).addEventListener('input', render));
 
 load();
