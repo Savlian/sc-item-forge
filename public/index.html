@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC Item Forge — Star Citizen Gear Finder</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="glyph">◆</span> SC ITEM FORGE</div>
+  <nav>
+    <button class="tab active" data-tab="finder">Finder</button>
+    <button class="tab" data-tab="compare">Compare <span id="cmpCount" class="badge">0</span></button>
+  </nav>
+</header>
+
+<main>
+  <section id="finder">
+    <div class="controls">
+      <input id="q" type="search" placeholder="Search gear, armor, clothing…">
+      <select id="typeFilter">
+        <option value="">All types</option>
+        <option value="armor">Armor</option>
+        <option value="clothing">Clothing</option>
+        <option value="undersuit">Undersuit</option>
+        <option value="weapon_attachment">Attachments</option>
+      </select>
+      <select id="slotFilter"><option value="">All slots</option></select>
+      <select id="sortSel">
+        <option value="name">Sort: Name</option>
+        <option value="dr">Sort: Damage Reduction</option>
+        <option value="weight">Sort: Volume</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="activeOnly" checked> Hide retired</label>
+    </div>
+    <div id="results" class="grid"></div>
+  </section>
+
+  <section id="compare" hidden>
+    <h2>Side-by-side</h2>
+    <div id="cmpTable"></div>
+  </section>
+</main>
+
+<footer>
+  <span id="status">loading…</span>
+  <span>Data: <a href="https://fleetyards.net" target="_blank">FleetYards.net</a> · Not affiliated with CIG</span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

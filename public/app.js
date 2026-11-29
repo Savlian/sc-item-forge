@@ -1,0 +1,135 @@
+'use strict';
+const $ = s => document.querySelector(s);
+let ALL = [];
+let compare = []; // slugs
+const CMP_MAX = 4;
+
+const FIELDS = [
+  ['typeLabel', 'Type', 'text'],
+  ['itemType', 'Class', 'text'],
+  ['slot', 'Slot', 'text'],
+  ['grade', 'Grade', 'num'],
+  ['size', 'Size', 'num'],
+  ['damageReduction', 'Dmg Reduction %', 'num'],
+  ['temperatureRating', 'Temp Rating', 'text'],
+  ['radiationProtection', 'Rad Protection', 'num'],
+  ['radiationScrubRate', 'Rad Scrub Rate', 'num'],
+  ['volume', 'Volume (m³)', 'num'],
+  ['storage', 'Storage (µSCU)', 'num'],
+  ['capacity', 'Inv Capacity', 'num'],
+  ['manufacturer', 'Manufacturer', 'text'],
+];
+
+function fmt(v) {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'number') return v.toLocaleString(undefined, { maximumFractionDigits: 3 });
+  return v;
+}
+
+async function load() {
+  $('#status').textContent = 'loading dataset…';
+  const r = await fetch('/api/items?limit=1000&active=1&sort=name');
+  const d = await r.json();
+  ALL = d.items;
+  $('#status').textContent = `${d.total}+ items loaded (showing first 1000 — refine filters)`;
+  buildSlotFilter();
+  render();
+}
+
+function buildSlotFilter() {
+  const slots = [...new Set(ALL.map(i => i.slot).filter(Boolean))].sort();
+  const sel = $('#slotFilter');
+  for (const s of slots) {
+    const o = document.createElement('option');
+    o.value = s; o.textContent = s;
+    sel.appendChild(o);
+  }
+}
+
+function filtered() {
+  const q = $('#q').value.toLowerCase().trim();
+  const t = $('#typeFilter').value;
+  const slot = $('#slotFilter').value;
+  const sort = $('#sortSel').value;
+  let items = ALL;
+  if (t) items = items.filter(i => i.type === t);
+  if (slot) items = items.filter(i => i.slot === slot);
+  if (q) items = items.filter(i =>
+    (i.name || '').toLowerCase().includes(q) ||
+    (i.manufacturer || '').toLowerCase().includes(q) ||
+    (i.subType || '').toLowerCase().includes(q));
+  if (sort === 'dr') items = [...items].sort((a, b) => (b.damageReduction || 0) - (a.damageReduction || 0));
+  else if (sort === 'weight') items = [...items].sort((a, b) => (a.volume || 0) - (b.volume || 0));
+  else items = [...items].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  return items;
+}
+
+function render() {
+  const items = filtered().slice(0, 300);
+  const g = $('#results');
+  g.innerHTML = '';
+  for (const i of items) {
+    const c = document.createElement('div');
+    c.className = 'card' + (compare.includes(i.slug) ? ' sel' : '');
+    const stats = [];
+    if (i.damageReduction !== undefined) stats.push(`<b>${i.damageReduction}%</b> DR`);
+    if (i.temperatureRating) stats.push(`<b>${i.temperatureRating}</b>`);
+    if (i.slot) stats.push(i.slot);
+    c.innerHTML = `<h3>${esc(i.name)}</h3><div class="mfg">${esc(i.manufacturer || '—')}</div>
+      <div class="tags"><span class="pill">${esc(i.itemType || '')}</span>${i.retired ? '<span class="pill hot">retired</span>' : ''}</div>
+      <div class="statline">${stats.join(' · ')}</div>`;
+    c.onclick = () => toggleCompare(i.slug);
+    g.appendChild(c);
+  }
+  $('#cmpCount').textContent = compare.length;
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+async function toggleCompare(slug) {
+  const idx = compare.indexOf(slug);
+  if (idx >= 0) compare.splice(idx, 1);
+  else {
+    if (compare.length >= CMP_MAX) return flash(`Max ${CMP_MAX} items`);
+    compare.push(slug);
+  }
+  render();
+  renderCompare();
+}
+
+function flash(msg) { $('#status').textContent = msg; }
+
+async function renderCompare() {
+  if (!compare.length) { $('#cmpTable').innerHTML = '<p style="color:var(--dim)">Select up to 4 items from the Finder to compare.</p>'; return; }
+  const items = await Promise.all(compare.map(s => fetch('/api/item/' + s).then(r => r.json())));
+  const rows = [];
+  let head = '<tr><th>Item</th>' + items.map(i => `<th>${esc(i.name)}<br><button class="rm" data-slug="${i.slug}">remove</button></th>`).join('') + '</tr>';
+  for (const [key, label, kind] of FIELDS) {
+    const vals = items.map(i => i[key]);
+    const nums = vals.filter(v => typeof v === 'number');
+    const best = nums.length ? (key === 'volume' ? Math.min(...nums) : Math.max(...nums)) : null;
+    let tds = items.map(i => {
+      const v = i[key];
+      let cls = '';
+      if (typeof v === 'number' && best !== null && nums.length > 1) {
+        if (v === best) cls = 'good';
+        else if (key === 'volume' ? v > best : v < best) cls = 'bad';
+      }
+      return `<td class="${cls}">${fmt(v)}</td>`;
+    }).join('');
+    rows.push(`<tr><td class="itemName">${label}</td>${tds}</tr>`);
+  }
+  $('#cmpTable').innerHTML = `<table>${head}${rows.join('')}</table>`;
+  document.querySelectorAll('button.rm').forEach(b => b.onclick = () => toggleCompare(b.dataset.slug));
+}
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  $('#finder').hidden = t.dataset.tab !== 'finder';
+  $('#compare').hidden = t.dataset.tab !== 'compare';
+  if (t.dataset.tab === 'compare') renderCompare();
+});
+['q', 'typeFilter', 'slotFilter', 'sortSel'].forEach(id => $('#' + id).addEventListener('input', render));
+
+load();
