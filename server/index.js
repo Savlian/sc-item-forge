@@ -8,9 +8,48 @@ const path = require('path');
 
 const PORT = process.env.PORT || 8877;
 const ROOT = __dirname;
+const DATA_DIR = path.join(ROOT, '..', 'data');
+const ITEMS_FILE = path.join(DATA_DIR, 'items.json');
 
-const raw = JSON.parse(fs.readFileSync(path.join(ROOT, '..', 'data', 'items.json'), 'utf8'));
-const bySlug = Object.fromEntries(raw.map(i => [i.slug, i]));
+let raw = [];
+let bySlug = {};
+function loadData() {
+  raw = JSON.parse(fs.readFileSync(ITEMS_FILE, 'utf8'));
+  bySlug = Object.fromEntries(raw.map(i => [i.slug, i]));
+  console.log(`${new Date().toISOString()} — loaded ${raw.length} items`);
+}
+loadData();
+
+// ---- Weekly data refresh ----
+// The server re-pulls the FleetYards API (equipment, components, ships) and
+// hot-reloads items.json in place — no restart needed. Tune with REFRESH_HOURS
+// (float, default 168 = 1 week; 0 disables). /api/refresh (POST) triggers it manually.
+const REFRESH_MS = (parseFloat(process.env.REFRESH_HOURS) || 168) * 3600 * 1000;
+let refreshing = false;
+let lastRefreshAt = null;
+let nextRefreshAt = REFRESH_MS > 0 ? new Date(Date.now() + REFRESH_MS) : null;
+function refreshData(cb) {
+  if (refreshing) return cb && cb(false);
+  refreshing = true;
+  console.log(`${new Date().toISOString()} — refresh: pulling FleetYards data…`);
+  const { spawn } = require('child_process');
+  const p = spawn('python3', [path.join(ROOT, '..', 'tools', 'fetch_data.py')], { cwd: path.join(ROOT, '..') });
+  p.stdout.on('data', d => process.stdout.write('[refresh] ' + d));
+  p.stderr.on('data', d => process.stderr.write('[refresh!] ' + d));
+  p.on('error', e => { refreshing = false; console.error('refresh: spawn failed', e.message); cb && cb(false); });
+  p.on('close', code => {
+    refreshing = false;
+    if (code === 0) {
+      try { loadData(); lastRefreshAt = new Date(); nextRefreshAt = REFRESH_MS > 0 ? new Date(Date.now() + REFRESH_MS) : null; }
+      catch (e) { console.error('refresh: reload failed, keeping current data', e.message); }
+      console.log(`${new Date().toISOString()} — refresh: done`);
+    } else {
+      console.error(`refresh: fetch_data.py exited ${code} — keeping current data`);
+    }
+    cb && cb(code === 0);
+  });
+}
+if (REFRESH_MS > 0) setInterval(() => refreshData(), REFRESH_MS).unref();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -64,10 +103,24 @@ const server = http.createServer((req, res) => {
     return item ? send(res, 200, JSON.stringify(item))
                 : send(res, 404, JSON.stringify({ error: 'not found' }));
   }
+  if (p === '/api/refresh' && req.method === 'POST') {
+    if (refreshing) return send(res, 409, JSON.stringify({ status: 'already running' }));
+    refreshData(ok => {});
+    return send(res, 202, JSON.stringify({ status: 'started' }));
+  }
   if (p === '/api/stats') {
     const types = {};
     for (const i of raw) types[i.typeLabel || i.type] = (types[i.typeLabel || i.type] || 0) + 1;
-    return send(res, 200, JSON.stringify({ total: raw.length, types }));
+    let newest = null;
+    for (const i of raw) if (i.updated && (!newest || i.updated > newest)) newest = i.updated;
+    return send(res, 200, JSON.stringify({
+      total: raw.length,
+      types,
+      dataUpdatedAt: newest,
+      lastRefreshAt,
+      nextRefreshAt,
+      refreshing,
+    }));
   }
 
   // static
