@@ -7,14 +7,34 @@ Star Citizen item finder + comparison tool. Zero-dependency Node server + vanill
     node server/index.js          # serves on :8877
 
 - `/` — Finder UI (search, filter by type/class/slot, sort, compare up to 4 items)
-- `/api/items` — filtered list (params: q, type, itemType, slot, sort, limit, active)
+- `/api/items` — filtered list (params: q, type, itemType, slot, sort, limit, active, available)
 - `/api/item/:slug` — single item detail
-- `/api/stats` — dataset summary
+- `/api/stats` — dataset summary + refresh status
+- `/api/refresh` (POST) — trigger a data refresh immediately
 
-## Data
+## Data & weekly refresh
 
-`tools/fetch_data.py` pulls the full equipment + components catalogs from [FleetYards.net](https://fleetyards.net) (the same upstream Erkul uses) and normalizes them into `data/items.json`. Re-run after game patches.
+`tools/fetch_data.py` pulls the full FleetYards.net catalogs (equipment, ship components,
+ships/vehicles — the same upstream Erkul uses) and normalizes them into `data/items.json`.
 
-Coverage: personal armor/clothing/undersuits, FPS weapons + attachments, ship components (guns, turrets, missiles, shields, power plants, coolers, quantum drives, radar...), with shop/vendor availability and prices where recorded.
+The server auto-refreshes **once a week by default** (`REFRESH_HOURS=168`): it re-runs
+`fetch_data.py` in-process and hot-reloads the dataset — no restart needed. Tuning:
+
+    REFRESH_HOURS=0    node server/index.js   # disable auto-refresh
+    REFRESH_HOURS=24   node server/index.js   # daily instead
+
+Failures keep the current dataset. Manual trigger: `curl -X POST localhost:8877/api/refresh`.
+`/api/stats` shows `lastRefreshAt` / `nextRefreshAt`.
+
+### Static hosting (no Node API)
+
+`public/data/items.json` is a prebuilt export the UI falls back to when no API is present
+(e.g. plain static hosting). After a refresh, run `python3 tools/build_static.py` to
+regenerate it, then redeploy the `public/` folder.
+
+Coverage: personal armor/clothing/undersuits, FPS weapons + attachments, ship components
+(guns, turrets, missiles, shields, power plants, coolers, quantum drives, radar...), ships
+and ground vehicles (crew, cargo, dimensions, speeds, aUEC/pledge prices), with shop/vendor
+availability and prices where recorded.
 
 Not affiliated with CIG or Cloud Imperium.
