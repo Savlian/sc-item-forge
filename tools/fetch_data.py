@@ -35,6 +35,29 @@ def fetch_all(url):
             dedup.append(i)
     return dedup
 
+def _bp_sources(srcs):
+    """Blueprint acquisition sources: contracts, scenarios, vendors."""
+    out = []
+    for s in srcs or []:
+        o = {
+            "kind": s.get("kind"),
+            "org": s.get("orgName"),
+            "alignment": s.get("alignment"),
+            "mission": s.get("missionName"),
+            "standing": s.get("minStanding"),
+        }
+        systems = []
+        for m in (s.get("missions") or []):
+            for sy in (m.get("systems") or []):
+                if sy.get("name") and sy["name"] not in systems:
+                    systems.append(sy["name"])
+        if systems:
+            o["systems"] = systems
+        o = {k: v for k, v in o.items() if v is not None}
+        if o not in out:
+            out.append(o)
+    return out or None
+
 def _shops(i):
     return [
         {
@@ -190,6 +213,7 @@ def normalize_blueprints(items):
             "materials": [m.get("name") for m in (i.get("materials") or []) if m.get("name")] or None,
             "alignments": i.get("sourceAlignments") or None,
             "producesSlug": c.get("slug"),
+            "sources": _bp_sources(i.get("sources")),
             "retired": bool(i.get("retired")),
             "updated": i.get("updatedAt"),
         }

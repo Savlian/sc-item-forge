@@ -48,6 +48,8 @@ const FIELDS = [
 
 function fmt(v) {
   if (v === null || v === undefined || v === '') return '—';
+  if (v === true) return '✓ Yes';
+  if (v === false) return '—';
   if (typeof v === 'number') return v.toLocaleString(undefined, { maximumFractionDigits: 3 });
   return v;
 }
@@ -148,7 +150,7 @@ function render() {
     if (i.maxSpeed !== undefined) stats.push(`<b>${i.maxSpeed}</b> m/s`);
     if (i.slot) stats.push(i.slot);
     c.innerHTML = `<h3>${esc(i.name)}</h3><div class="mfg">${esc(i.manufacturer || '—')}</div>
-      <div class="tags"><span class="pill">${esc(i.itemType || '')}</span>${i.retired ? '<span class="pill hot">retired</span>' : ''}</div>
+      <div class="tags"><span class="pill">${esc(i.itemType || '')}</span>${i.craftable ? '<span class="pill bp">BP</span>' : ''}${i.retired ? '<span class="pill hot">retired</span>' : ''}</div>
       <div class="statline">${stats.join(' · ')}</div>`;
     c.onclick = (e) => { e.stopPropagation(); openDetail(i.slug); };
     g.appendChild(c);
@@ -170,6 +172,7 @@ async function openDetail(slug) {
   if (!i) return;
   $('#dpName').textContent = i.name || '';
   const F = [...FIELDS, ['craftTime', 'Craft Time', 'num'], ['slotCount', 'Refinery Slots', 'num'], ['materials', 'Materials', 'list'], ['alignments', 'Faction', 'text']];
+  if (i.craftable && i.type !== 'blueprint') F.splice(0, 0, ['craftable', 'Blueprint', 'bool']);
   const stats = F.filter(([k]) => i[k] !== undefined && i[k] !== null)
     .map(([k, label]) => `<div class="dpStat"><div class="k">${label}</div><div class="v">${fmt(k === 'materials' ? (i.materials || []).join(', ') : (k === 'craftTime' ? Math.round(i[k] / 60) + ' min' : i[k]))}</div></div>`).join('');
   const shops = (i.shops || []).map(s =>
@@ -178,7 +181,9 @@ async function openDetail(slug) {
   $('#dpBody').innerHTML = `
     ${i.desc ? `<div class="dpDesc">${esc(i.desc)}</div>` : ''}
     <div class="dpSec"><h4>Stats</h4><div class="dpStats">${stats}</div></div>
-    ${shops ? `<div class="dpSec"><h4>Sold at (${(i.shops||[]).length})</h4>${shops}</div>` : '<div class="dpSec"><h4>Availability</h4><p style="color:var(--dim);font-size:13px">No vendor listings recorded.</p></div>'}
+    ${(i.sources || []).length ? `<div class="dpSec"><h4>Acquire via (${i.sources.length})</h4>${(i.sources || []).map(s =>
+      `<div class="dpShop"><div><div class="loc">${esc(s.mission || s.org || s.kind || '—')}</div><div class="sub">${esc([s.org, s.kind, s.standing ? 'standing: ' + s.standing : null, (s.systems || []).join(', ')].filter(Boolean).join(' · '))}</div></div>${s.alignment ? `<div class="price">${esc(s.alignment)}</div>` : ''}</div>`).join('')}</div>` : ''}
+    ${shops ? `<div class="dpSec"><h4>Sold at (${(i.shops||[]).length})</h4>${shops}</div>` : (i.type !== 'blueprint' ? '<div class="dpSec"><h4>Availability</h4><p style="color:var(--dim);font-size:13px">No vendor listings recorded.</p></div>' : '')}
     <div class="dpActions"><button id="dpCompare" class="${compare.includes(slug) ? 'on' : ''}">${compare.includes(slug) ? '✓ In Compare' : 'Add to Compare'}</button></div>`;
   document.getElementById('dpCompare').onclick = async () => { await toggleCompare(slug); openDetail(slug); };
   $('#detailPanel').classList.add('open');
