@@ -14,6 +14,7 @@ ENDPOINTS = {
     "equipment": "https://api.fleetyards.net/v1/equipment",
     "components": "https://api.fleetyards.net/v1/components",
     "models": "https://api.fleetyards.net/v1/models",
+    "blueprints": "https://api.fleetyards.net/v1/blueprints",
 }
 
 def fetch_all(url):
@@ -171,6 +172,31 @@ def normalize_ships(items):
         out.append(n)
     return out
 
+def normalize_blueprints(items):
+    """Crafting blueprints from /v1/blueprints."""
+    out = []
+    for i in items:
+        c = i.get("craftable") or {}
+        n = {
+            "name": i.get("name"),
+            "slug": i.get("slug"),
+            "desc": None,
+            "type": "blueprint",
+            "typeLabel": "Blueprint",
+            "itemType": (c.get("type") or "Blueprint"),
+            "manufacturer": None,
+            "craftTime": _num(i.get("craftTime")),
+            "slotCount": _num(i.get("slotCount")),
+            "materials": [m.get("name") for m in (i.get("materials") or []) if m.get("name")] or None,
+            "alignments": i.get("sourceAlignments") or None,
+            "producesSlug": c.get("slug"),
+            "retired": bool(i.get("retired")),
+            "updated": i.get("updatedAt"),
+        }
+        n = {k: v for k, v in n.items() if v is not None or k in ("name", "slug", "type", "typeLabel")}
+        out.append(n)
+    return out
+
 def _num(v):
     try:
         f = float(v)
@@ -189,6 +215,10 @@ if __name__ == "__main__":
     raw_m = fetch_all(ENDPOINTS["models"])
     print(f"models: {len(raw_m)}")
     json.dump(raw_m, open(os.path.join(DATA, "models.json"), "w"))
-    items = normalize_equipment(raw_e) + normalize_components(raw_c) + normalize_ships(raw_m)
+    raw_bp = fetch_all(ENDPOINTS["blueprints"])
+    print(f"blueprints: {len(raw_bp)}")
+    json.dump(raw_bp, open(os.path.join(DATA, "blueprints.json"), "w"))
+    items = (normalize_equipment(raw_e) + normalize_components(raw_c)
+             + normalize_ships(raw_m) + normalize_blueprints(raw_bp))
     json.dump(items, open(os.path.join(DATA, "items.json"), "w"))
     print(f"total: {len(items)} -> data/items.json")

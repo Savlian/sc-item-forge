@@ -134,6 +134,11 @@ function render() {
     const c = document.createElement('div');
     c.className = 'card' + (compare.includes(i.slug) ? ' sel' : '');
     const stats = [];
+    if (i.type === 'blueprint') {
+      if (i.materials) stats.push(`<b>${i.materials.length}</b> materials`);
+      if (i.craftTime) stats.push(`<b>${Math.round(i.craftTime/60)}</b> min craft`);
+      if (i.alignments) stats.push(i.alignments.join('/'));
+    }
     if (i.damageReduction !== undefined) stats.push(`<b>${i.damageReduction}%</b> DR`);
     if (i.dps !== undefined) stats.push(`<b>${i.dps.toLocaleString()}</b> DPS`);
     if (i.shieldHealth !== undefined) stats.push(`<b>${i.shieldHealth.toLocaleString()}</b> shield`);
@@ -164,8 +169,9 @@ async function openDetail(slug) {
   } catch (e) { /* static mode: already have it from ALL */ }
   if (!i) return;
   $('#dpName').textContent = i.name || '';
-  const stats = FIELDS.filter(([k]) => i[k] !== undefined && i[k] !== null)
-    .map(([k, label]) => `<div class="dpStat"><div class="k">${label}</div><div class="v">${fmt(i[k])}</div></div>`).join('');
+  const F = [...FIELDS, ['craftTime', 'Craft Time', 'num'], ['slotCount', 'Refinery Slots', 'num'], ['materials', 'Materials', 'list'], ['alignments', 'Faction', 'text']];
+  const stats = F.filter(([k]) => i[k] !== undefined && i[k] !== null)
+    .map(([k, label]) => `<div class="dpStat"><div class="k">${label}</div><div class="v">${fmt(k === 'materials' ? (i.materials || []).join(', ') : (k === 'craftTime' ? Math.round(i[k] / 60) + ' min' : i[k]))}</div></div>`).join('');
   const shops = (i.shops || []).map(s =>
     `<div class="dpShop"><div><div class="loc">${esc(s.shop || '—')}</div><div class="sub">${esc([s.location, s.planet].filter(Boolean).join(' · ') || 'location unknown')}</div></div><div class="price">${s.price != null ? '₡ ' + s.price.toLocaleString() : ''}</div></div>`
   ).join('');
@@ -205,8 +211,8 @@ async function renderCompare() {
   const items = compare.map(s => ALL.find(x => x.slug === s)).filter(Boolean);
   const rows = [];
   let head = '<tr><th>Item</th>' + items.map(i => `<th>${esc(i.name)}<br><button class="rm" data-slug="${i.slug}">remove</button></th>`).join('') + '</tr>';
-  for (const [key, label, kind] of FIELDS) {
-    const vals = items.map(i => i[key]);
+  for (const [key, label, kind] of FIELDS.concat([['craftTime', 'Craft Time (min)', 'num'], ['slotCount', 'Refinery Slots', 'num'], ['materials', 'Materials', 'list']])) {
+    const vals = items.map(i => key === 'materials' ? ((i.materials || []).join(', ') || undefined) : (key === 'craftTime' && i[key] != null ? Math.round(i[key]/60) : i[key]));
     const nums = vals.filter(v => typeof v === 'number');
     const best = nums.length ? (key === 'volume' ? Math.min(...nums) : Math.max(...nums)) : null;
     let tds = items.map(i => {
