@@ -229,16 +229,42 @@ def _num(v):
         return None
 
 def _enrich_with_blueprints(items, raw_bp):
-    """Fold blueprint data into the items they craft: green BP flag + acquisition sources."""
+    """Fold blueprint data into the items they craft: green BP flag + acquisition sources.
+
+    The list endpoint omits sources; they only come from /v1/blueprints/:slug.
+    A cache file (data/bp_sources.json) persists per-slug sources across runs,
+    so the weekly refresh only fetches blueprints it has never seen.
+    """
+    cache_path = os.path.join(DATA, "bp_sources.json")
+    try:
+        cache = json.load(open(cache_path))
+    except Exception:
+        cache = {}
     bps = normalize_blueprints(raw_bp)
     by_slug = {b["slug"]: b for b in bps if b.get("producesSlug")}
+    missing = [s for s in by_slug if s not in cache]
+    if missing:
+        print(f"blueprint sources: fetching {len(missing)} new (of {len(by_slug)})...")
+        for n, s in enumerate(missing):
+            try:
+                with urllib.request.urlopen(f"https://api.fleetyards.net/v1/blueprints/{s}", timeout=30) as r:
+                    cache[s] = _bp_sources(json.load(r).get("sources")) or []
+            except Exception as e:
+                print(f"  {s}: fetch failed ({e})")
+                cache[s] = []
+            if n % 200 == 0:
+                json.dump(cache, open(cache_path, "w"))
+            time.sleep(0.25)
+        json.dump(cache, open(cache_path, "w"))
+        print(f"blueprint sources: cache now {len(cache)}")
     for i in items:
         bp = by_slug.get(i.get("slug"))
         if not bp:
             continue
         i["craftable"] = True
-        if bp.get("sources"):
-            i["bpSources"] = bp["sources"]
+        srcs = cache.get(bp["slug"]) or []
+        if srcs:
+            i["bpSources"] = srcs
         if bp.get("materials"):
             i["bpMaterials"] = bp["materials"]
         if bp.get("craftTime"):
