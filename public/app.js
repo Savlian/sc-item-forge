@@ -54,8 +54,21 @@ function fmt(v) {
 
 async function load() {
   $('#status').textContent = 'loading dataset…';
-  const r = await fetch('/api/items?limit=1000&active=1&sort=name');
-  const d = await r.json();
+  let d;
+  try {
+    const r = await fetch('/api/items?limit=1000&active=1&sort=name');
+    if (!r.ok) throw new Error('api ' + r.status);
+    d = await r.json();
+  } catch (e) {
+    // Static-host fallback: no API server — read the prebuilt data file directly.
+    const r = await fetch('data/items.json');
+    d = { total: (await r.json()).filter(i => !i.retired).length, raw: true, items: null };
+    const all = await (await fetch('data/items.json')).json();
+    ALL = all.filter(i => !i.retired);
+    $('#status').textContent = `${ALL.length} items in dataset (static mode — showing all)`;
+    buildSlotFilter(); buildClassFilter(); render();
+    return;
+  }
   ALL = d.items;
   $('#status').textContent = `${d.total} items in dataset (showing first 1000 — refine filters or search)`;
   buildSlotFilter();
@@ -143,8 +156,13 @@ function esc(s) { const d = document.createElement('div'); d.textContent = s || 
 let dpSlug = null;
 async function openDetail(slug) {
   dpSlug = slug;
-  const i = await fetch('/api/item/' + slug).then(r => r.json());
-  if (dpSlug !== slug) return;
+  let i = ALL.find(x => x.slug === slug);
+  if (!i && typeof API_ITEM !== 'undefined') { /* noop */ }
+  try {
+    const r = await fetch('/api/item/' + slug);
+    if (r.ok) i = await r.json();
+  } catch (e) { /* static mode: already have it from ALL */ }
+  if (!i) return;
   $('#dpName').textContent = i.name || '';
   const stats = FIELDS.filter(([k]) => i[k] !== undefined && i[k] !== null)
     .map(([k, label]) => `<div class="dpStat"><div class="k">${label}</div><div class="v">${fmt(i[k])}</div></div>`).join('');
@@ -184,7 +202,7 @@ function flash(msg) { $('#status').textContent = msg; }
 
 async function renderCompare() {
   if (!compare.length) { $('#cmpTable').innerHTML = '<p style="color:var(--dim)">Select up to 4 items from the Finder to compare.</p>'; return; }
-  const items = await Promise.all(compare.map(s => fetch('/api/item/' + s).then(r => r.json())));
+  const items = compare.map(s => ALL.find(x => x.slug === s)).filter(Boolean);
   const rows = [];
   let head = '<tr><th>Item</th>' + items.map(i => `<th>${esc(i.name)}<br><button class="rm" data-slug="${i.slug}">remove</button></th>`).join('') + '</tr>';
   for (const [key, label, kind] of FIELDS) {
