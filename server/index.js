@@ -65,7 +65,8 @@ function send(res, code, body, type) {
 function filterItems(q) {
   let items = raw;
   const t = q.get('type');
-  if (t) items = items.filter(i => i.type === t);
+  if (t === 'craftable') items = items.filter(i => i.craftable);
+  else if (t) items = items.filter(i => i.type === t);
   const it = q.get('itemType');
   if (it) items = items.filter(i => (i.itemType || '').toLowerCase() === it.toLowerCase());
   const slot = q.get('slot');

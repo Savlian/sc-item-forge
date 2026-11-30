@@ -108,7 +108,8 @@ function filtered() {
   const availOnly = $('#availOnly') && $('#availOnly').checked;
   const sort = $('#sortSel').value;
   let items = ALL;
-  if (t) items = items.filter(i => i.type === t);
+  if (t === 'craftable') items = items.filter(i => i.craftable);
+  else if (t) items = items.filter(i => i.type === t);
   if (slot) items = items.filter(i => i.slot === slot);
   if (cls) items = items.filter(i => i.itemType === cls);
   if (hideRetired) items = items.filter(i => !i.retired);
@@ -136,11 +137,8 @@ function render() {
     const c = document.createElement('div');
     c.className = 'card' + (compare.includes(i.slug) ? ' sel' : '');
     const stats = [];
-    if (i.type === 'blueprint') {
-      if (i.materials) stats.push(`<b>${i.materials.length}</b> materials`);
-      if (i.craftTime) stats.push(`<b>${Math.round(i.craftTime/60)}</b> min craft`);
-      if (i.alignments) stats.push(i.alignments.join('/'));
-    }
+    if (i.bpMaterials) stats.push(`<b>${i.bpMaterials.length}</b> BP materials`);
+    if (i.bpCraftTime) stats.push(`<b>${Math.round(i.bpCraftTime/60)}</b> min craft`);
     if (i.damageReduction !== undefined) stats.push(`<b>${i.damageReduction}%</b> DR`);
     if (i.dps !== undefined) stats.push(`<b>${i.dps.toLocaleString()}</b> DPS`);
     if (i.shieldHealth !== undefined) stats.push(`<b>${i.shieldHealth.toLocaleString()}</b> shield`);
@@ -172,7 +170,8 @@ async function openDetail(slug) {
   if (!i) return;
   $('#dpName').textContent = i.name || '';
   const F = [...FIELDS, ['craftTime', 'Craft Time', 'num'], ['slotCount', 'Refinery Slots', 'num'], ['materials', 'Materials', 'list'], ['alignments', 'Faction', 'text']];
-  if (i.craftable && i.type !== 'blueprint') F.splice(0, 0, ['craftable', 'Blueprint', 'bool']);
+  if (i.bpMaterials) F.push(['bpMaterials', 'BP Materials', 'list']);
+  if (i.bpCraftTime) F.push(['bpCraftTime', 'BP Craft Time', 'num']);
   const stats = F.filter(([k]) => i[k] !== undefined && i[k] !== null)
     .map(([k, label]) => `<div class="dpStat"><div class="k">${label}</div><div class="v">${fmt(k === 'materials' ? (i.materials || []).join(', ') : (k === 'craftTime' ? Math.round(i[k] / 60) + ' min' : i[k]))}</div></div>`).join('');
   const shops = (i.shops || []).map(s =>
@@ -181,9 +180,9 @@ async function openDetail(slug) {
   $('#dpBody').innerHTML = `
     ${i.desc ? `<div class="dpDesc">${esc(i.desc)}</div>` : ''}
     <div class="dpSec"><h4>Stats</h4><div class="dpStats">${stats}</div></div>
-    ${(i.sources || []).length ? `<div class="dpSec"><h4>Acquire via (${i.sources.length})</h4>${(i.sources || []).map(s =>
+    ${(i.bpSources || []).length ? `<div class="dpSec"><h4>Blueprint — Acquire via (${i.bpSources.length})</h4>${(i.bpSources || []).map(s =>
       `<div class="dpShop"><div><div class="loc">${esc(s.mission || s.org || s.kind || '—')}</div><div class="sub">${esc([s.org, s.kind, s.standing ? 'standing: ' + s.standing : null, (s.systems || []).join(', ')].filter(Boolean).join(' · '))}</div></div>${s.alignment ? `<div class="price">${esc(s.alignment)}</div>` : ''}</div>`).join('')}</div>` : ''}
-    ${shops ? `<div class="dpSec"><h4>Sold at (${(i.shops||[]).length})</h4>${shops}</div>` : (i.type !== 'blueprint' ? '<div class="dpSec"><h4>Availability</h4><p style="color:var(--dim);font-size:13px">No vendor listings recorded.</p></div>' : '')}
+    ${shops ? `<div class="dpSec"><h4>Sold at (${(i.shops||[]).length})</h4>${shops}</div>` : '<div class="dpSec"><h4>Availability</h4><p style="color:var(--dim);font-size:13px">No vendor listings recorded.</p></div>'}
     <div class="dpActions"><button id="dpCompare" class="${compare.includes(slug) ? 'on' : ''}">${compare.includes(slug) ? '✓ In Compare' : 'Add to Compare'}</button></div>`;
   document.getElementById('dpCompare').onclick = async () => { await toggleCompare(slug); openDetail(slug); };
   $('#detailPanel').classList.add('open');

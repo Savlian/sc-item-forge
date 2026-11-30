@@ -228,6 +228,25 @@ def _num(v):
     except (TypeError, ValueError):
         return None
 
+def _enrich_with_blueprints(items, raw_bp):
+    """Fold blueprint data into the items they craft: green BP flag + acquisition sources."""
+    bps = normalize_blueprints(raw_bp)
+    by_slug = {b["slug"]: b for b in bps if b.get("producesSlug")}
+    for i in items:
+        bp = by_slug.get(i.get("slug"))
+        if not bp:
+            continue
+        i["craftable"] = True
+        if bp.get("sources"):
+            i["bpSources"] = bp["sources"]
+        if bp.get("materials"):
+            i["bpMaterials"] = bp["materials"]
+        if bp.get("craftTime"):
+            i["bpCraftTime"] = bp["craftTime"]
+        if bp.get("slotCount"):
+            i["bpSlotCount"] = bp["slotCount"]
+    return items
+
 if __name__ == "__main__":
     os.makedirs(DATA, exist_ok=True)
     raw_e = fetch_all(ENDPOINTS["equipment"])
@@ -243,6 +262,7 @@ if __name__ == "__main__":
     print(f"blueprints: {len(raw_bp)}")
     json.dump(raw_bp, open(os.path.join(DATA, "blueprints.json"), "w"))
     items = (normalize_equipment(raw_e) + normalize_components(raw_c)
-             + normalize_ships(raw_m) + normalize_blueprints(raw_bp))
+             + normalize_ships(raw_m))
+    items = _enrich_with_blueprints(items, raw_bp)
     json.dump(items, open(os.path.join(DATA, "items.json"), "w"))
     print(f"total: {len(items)} -> data/items.json")
