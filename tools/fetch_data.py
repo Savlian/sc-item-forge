@@ -161,6 +161,7 @@ def normalize_ships(items):
             "hydrogenFuel": _num(m.get("hydrogenFuelTankSize")),
             "priceAuec": _num(i.get("price")),
             "pledgePrice": _num(i.get("pledgePrice")),
+            "shops": _shops(i),
             "productionStatus": i.get("productionStatus"),
             "inGame": bool(i.get("inGame")),
             "foci": i.get("fociLabels") or None,
