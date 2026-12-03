@@ -239,8 +239,111 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   t.classList.add('active');
   $('#finder').hidden = t.dataset.tab !== 'finder';
   $('#compare').hidden = t.dataset.tab !== 'compare';
+  $('#commodities').hidden = t.dataset.tab !== 'commodities';
   if (t.dataset.tab === 'compare') renderCompare();
+  if (t.dataset.tab === 'commodities') loadCommodities();
 });
 ['q', 'typeFilter', 'slotFilter', 'classFilter', 'sortSel', 'activeOnly', 'availOnly'].forEach(id => $('#' + id).addEventListener('input', render));
+
+// ---------- Commodities tab ----------
+let COMMODITIES = [];
+let commLoaded = false;
+
+const COMM_TYPE_LABELS = {
+  metal: 'Metal', mineral: 'Mineral', gas: 'Gas', 'consumer_goods': 'Consumer Goods',
+  contraband: 'Contraband', 'natural_metal': 'Natural Metal', agricultural: 'Agricultural',
+  chemicals: 'Chemicals', scrap: 'Scrap', waste: 'Waste', medical: 'Medical', illegal: 'Illegal',
+};
+
+async function loadCommodities() {
+  if (commLoaded) return;
+  commLoaded = true;
+  $('#commResults').innerHTML = '';
+  $('#status').textContent = 'loading commodities…';
+  let d;
+  try {
+    const r = await fetch('/api/commodities?limit=2000&active=1&sort=name');
+    if (!r.ok) throw new Error('api ' + r.status);
+    d = await r.json();
+    COMMODITIES = d.items;
+  } catch (e) {
+    try {
+      const all = await (await fetch('data/commodities.json')).json();
+      COMMODITIES = all.filter(i => !i.retired);
+    } catch (e2) { COMMODITIES = []; }
+  }
+  const sel = $('#commType');
+  const types = [...new Set(COMMODITIES.map(i => i.itemType).filter(Boolean))].sort();
+  for (const t of types) {
+    const o = document.createElement('option');
+    o.value = t; o.textContent = COMM_TYPE_LABELS[t] || t;
+    sel.appendChild(o);
+  }
+  $('#status').textContent = `${COMMODITIES.length} commodities in dataset`;
+  renderCommodities();
+}
+
+function commFiltered() {
+  const q = $('#cq').value.toLowerCase().trim();
+  const t = $('#commType').value;
+  const priced = $('#commPriced').checked;
+  const hideRetired = $('#commActive').checked;
+  const sort = $('#commSort').value;
+  let items = COMMODITIES;
+  if (t) items = items.filter(i => i.itemType === t);
+  if (priced) items = items.filter(i => i.bestSell || i.bestBuy);
+  if (hideRetired) items = items.filter(i => !i.retired);
+  if (q) items = items.filter(i => (i.name || '').toLowerCase().includes(q) || (i.desc || '').toLowerCase().includes(q));
+  if (sort === 'sell') items = [...items].sort((a, b) => ((b.bestSell || {}).price || 0) - ((a.bestSell || {}).price || 0));
+  else if (sort === 'buy') items = [...items].sort((a, b) => (((a.bestBuy || {}).price ?? Infinity) - ((b.bestBuy || {}).price ?? Infinity)));
+  else if (sort === 'margin') items = [...items].sort((a, b) => (b.margin || 0) - (a.margin || 0));
+  else items = [...items].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  return items;
+}
+
+function renderCommodities() {
+  const items = commFiltered().slice(0, 300);
+  const g = $('#commResults');
+  g.innerHTML = '';
+  for (const c of items) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    const stats = [];
+    if (c.bestSell) stats.push(`sell ₡ <b>${c.bestSell.price.toLocaleString()}</b> @ ${esc(c.bestSell.location.replace(/^Admin - /, '').replace(/^.* - /, ''))}`);
+    if (c.bestBuy) stats.push(`buy ₡ <b>${c.bestBuy.price.toLocaleString()}</b>`);
+    if (c.margin > 0) stats.push(`<b class="good">₡ ${c.margin.toLocaleString()}</b> margin`);
+    el.innerHTML = `<h3>${esc(c.name)}</h3><div class="mfg">${esc(COMM_TYPE_LABELS[c.itemType] || c.itemType || '—')}</div>
+      <div class="tags">${(c.buys || []).length ? `<span class="pill">${c.buys.length} buyers</span>` : ''}${(c.sells || []).length ? `<span class="pill bp">${c.sells.length} sellers</span>` : ''}${c.refinesInto ? '<span class="pill bp">refines</span>' : ''}${c.retired ? '<span class="pill hot">retired</span>' : ''}</div>
+      <div class="statline">${stats.join(' · ')}</div>`;
+    el.onclick = (e) => { e.stopPropagation(); openCommDetail(c.slug); };
+    g.appendChild(el);
+  }
+  if (!items.length) g.innerHTML = '<p style="color:var(--dim);padding:20px">No commodities match.</p>';
+}
+
+function openCommDetail(slug) {
+  const i = COMMODITIES.find(x => x.slug === slug);
+  if (!i) return;
+  $('#dpName').textContent = i.name || '';
+  const sizes = (i.containerSizes || []).map(s => `${s} SCU`).join(', ');
+  const row = (r, cls) => `<div class="dpShop ${cls || ''}"><div><div class="loc">${esc(r.location || '—')}</div><div class="sub">${r.updated ? 'data ' + esc(String(r.updated).slice(0, 10)) : ''}${r.scu != null ? ' · ' + r.scu.toLocaleString() + ' SCU stock' : ''}</div></div><div class="price">₡ ${(r.price || 0).toLocaleString()}</div></div>`;
+  const buys = (i.buys || []).map(r => row(r)).join('');
+  const sells = (i.sells || []).map(r => row(r)).join('');
+  $('#dpBody').innerHTML = `
+    ${i.desc ? `<div class="dpDesc">${esc(i.desc)}</div>` : ''}
+    <div class="dpSec"><h4>Details</h4><div class="dpStats">
+      ${sizes ? `<div class="dpStat"><div class="k">Container sizes</div><div class="v">${esc(sizes)}</div></div>` : ''}
+      ${i.refinesInto ? `<div class="dpStat"><div class="k">Refines into</div><div class="v">${esc(i.refinesInto)}</div></div>` : ''}
+    </div></div>
+    ${i.bestSell ? `<div class="dpSec"><h4>Best sell</h4>${row(i.bestSell, 'best')}</div>` : ''}
+    ${i.bestBuy ? `<div class="dpSec"><h4>Best buy</h4>${row(i.bestBuy, 'best')}</div>` : ''}
+    ${buys ? `<div class="dpSec"><h4>Buys from you — ${(i.buys || []).length} terminals</h4>${buys}</div>` : ''}
+    ${sells ? `<div class="dpSec"><h4>Sells to you — ${(i.sells || []).length} terminals</h4>${sells}</div>` : ''}
+    ${!buys && !sells ? '<div class="dpSec"><h4>Prices</h4><p style="color:var(--dim);font-size:13px">No terminal prices recorded.</p></div>' : ''}`;
+  $('#detailPanel').classList.add('open');
+  $('#dpOverlay').classList.add('show');
+}
+
+['cq', 'commType', 'commSort', 'commPriced', 'commActive'].forEach(id => $('#' + id).addEventListener('input', renderCommodities));
 
 load();

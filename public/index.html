@@ -12,6 +12,7 @@
   <nav>
     <button class="tab active" data-tab="finder">Finder</button>
     <button class="tab" data-tab="compare">Compare <span id="cmpCount" class="badge">0</span></button>
+    <button class="tab" data-tab="commodities">Commodities</button>
   </nav>
 </header>
 
@@ -42,6 +43,24 @@
       <label class="chk"><input type="checkbox" id="activeOnly" checked> Hide retired</label>
     </div>
     <div id="results" class="grid"></div>
+  </section>
+
+  <section id="commodities" hidden>
+    <div class="controls">
+      <input id="cq" type="search" placeholder="Search commodities…">
+      <select id="commType">
+        <option value="">All types</option>
+      </select>
+      <select id="commSort">
+        <option value="name">Sort: Name</option>
+        <option value="sell">Sort: Best sell price</option>
+        <option value="buy">Sort: Best buy price</option>
+        <option value="margin">Sort: Best margin</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="commPriced" checked> Priced only</label>
+      <label class="chk"><input type="checkbox" id="commActive" checked> Hide retired</label>
+    </div>
+    <div id="commResults" class="grid"></div>
   </section>
 
   <section id="compare" hidden>

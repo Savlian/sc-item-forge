@@ -10,13 +10,24 @@ const PORT = process.env.PORT || 8877;
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, '..', 'data');
 const ITEMS_FILE = path.join(DATA_DIR, 'items.json');
+const COMM_FILE = path.join(DATA_DIR, 'commodities.json');
 
 let raw = [];
 let bySlug = {};
+let commRaw = [];
+let commBySlug = {};
 function loadData() {
   raw = JSON.parse(fs.readFileSync(ITEMS_FILE, 'utf8'));
   bySlug = Object.fromEntries(raw.map(i => [i.slug, i]));
-  console.log(`${new Date().toISOString()} — loaded ${raw.length} items`);
+  let n = 0;
+  try {
+    commRaw = JSON.parse(fs.readFileSync(COMM_FILE, 'utf8'));
+    commBySlug = Object.fromEntries(commRaw.map(i => [i.slug, i]));
+    n = commRaw.length;
+  } catch (e) {
+    commRaw = []; commBySlug = {};
+  }
+  console.log(`${new Date().toISOString()} — loaded ${raw.length} items, ${n} commodities`);
 }
 loadData();
 
@@ -33,20 +44,26 @@ function refreshData(cb) {
   refreshing = true;
   console.log(`${new Date().toISOString()} — refresh: pulling FleetYards data…`);
   const { spawn } = require('child_process');
-  const p = spawn('python3', [path.join(ROOT, '..', 'tools', 'fetch_data.py')], { cwd: path.join(ROOT, '..') });
-  p.stdout.on('data', d => process.stdout.write('[refresh] ' + d));
-  p.stderr.on('data', d => process.stderr.write('[refresh!] ' + d));
-  p.on('error', e => { refreshing = false; console.error('refresh: spawn failed', e.message); cb && cb(false); });
-  p.on('close', code => {
-    refreshing = false;
-    if (code === 0) {
-      try { loadData(); lastRefreshAt = new Date(); nextRefreshAt = REFRESH_MS > 0 ? new Date(Date.now() + REFRESH_MS) : null; }
-      catch (e) { console.error('refresh: reload failed, keeping current data', e.message); }
-      console.log(`${new Date().toISOString()} — refresh: done`);
-    } else {
-      console.error(`refresh: fetch_data.py exited ${code} — keeping current data`);
-    }
-    cb && cb(code === 0);
+  const run = (script, cb) => {
+    const p = spawn('python3', [path.join(ROOT, '..', 'tools', script)], { cwd: path.join(ROOT, '..') });
+    p.stdout.on('data', d => process.stdout.write('[refresh] ' + d));
+    p.stderr.on('data', d => process.stderr.write('[refresh!] ' + d));
+    p.on('error', e => { console.error(`refresh: spawn failed (${script})`, e.message); cb(false); });
+    p.on('close', code => cb(code === 0));
+  };
+  run('fetch_data.py', ok1 => {
+    if (!ok1) { refreshing = false; console.error('refresh: fetch_data.py failed — keeping current data'); return cb && cb(false); }
+    run('fetch_commodities.py', ok2 => {
+      refreshing = false;
+      if (ok2) {
+        try { loadData(); lastRefreshAt = new Date(); nextRefreshAt = REFRESH_MS > 0 ? new Date(Date.now() + REFRESH_MS) : null; }
+        catch (e) { console.error('refresh: reload failed, keeping current data', e.message); }
+        console.log(`${new Date().toISOString()} — refresh: done`);
+      } else {
+        console.error('refresh: fetch_commodities.py failed — keeping current data');
+      }
+      cb && cb(ok2);
+    });
   });
 }
 if (REFRESH_MS > 0) setInterval(() => refreshData(), REFRESH_MS).unref();
@@ -89,6 +106,22 @@ function filterItems(q) {
   return items;
 }
 
+function filterCommodities(q) {
+  let items = commRaw;
+  const it = q.get('itemType');
+  if (it) items = items.filter(i => (i.itemType || '').toLowerCase() === it.toLowerCase());
+  const s = (q.get('q') || '').toLowerCase().trim();
+  if (s) items = items.filter(i => (i.name || '').toLowerCase().includes(s) || (i.desc || '').toLowerCase().includes(s));
+  if (q.get('priced') === '1') items = items.filter(i => i.bestSell || i.bestBuy);
+  if (q.get('active') === '1') items = items.filter(i => !i.retired);
+  const sort = q.get('sort');
+  if (sort === 'margin') items.sort((a, b) => (b.margin || 0) - (a.margin || 0));
+  else if (sort === 'sell') items.sort((a, b) => ((b.bestSell || {}).price || 0) - ((a.bestSell || {}).price || 0));
+  else if (sort === 'buy') items.sort((a, b) => (((a.bestBuy || {}).price ?? Infinity) - ((b.bestBuy || {}).price ?? Infinity)));
+  else if (sort === 'name') items.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  return items;
+}
+
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const p = decodeURIComponent(u.pathname);
@@ -97,6 +130,17 @@ const server = http.createServer((req, res) => {
     const items = filterItems(u.searchParams);
     const limit = Math.min(parseInt(u.searchParams.get('limit') || '100', 10), 1000);
     return send(res, 200, JSON.stringify({ total: items.length, items: items.slice(0, limit) }));
+  }
+  if (p === '/api/commodities') {
+    const items = filterCommodities(u.searchParams);
+    const limit = Math.min(parseInt(u.searchParams.get('limit') || '1000', 10), 5000);
+    return send(res, 200, JSON.stringify({ total: items.length, items: items.slice(0, limit) }));
+  }
+  if (p.startsWith('/api/commodity/')) {
+    const slug = p.slice('/api/commodity/'.length);
+    const item = commBySlug[slug];
+    return item ? send(res, 200, JSON.stringify(item))
+                : send(res, 404, JSON.stringify({ error: 'not found' }));
   }
   if (p.startsWith('/api/item/')) {
     const slug = p.slice('/api/item/'.length);
@@ -114,10 +158,14 @@ const server = http.createServer((req, res) => {
     for (const i of raw) types[i.typeLabel || i.type] = (types[i.typeLabel || i.type] || 0) + 1;
     let newest = null;
     for (const i of raw) if (i.updated && (!newest || i.updated > newest)) newest = i.updated;
+    let commNewest = null;
+    for (const c of commRaw) if (c.updated && (!commNewest || c.updated > commNewest)) commNewest = c.updated;
     return send(res, 200, JSON.stringify({
       total: raw.length,
+      commodities: commRaw.length,
       types,
       dataUpdatedAt: newest,
+      commoditiesUpdatedAt: commNewest,
       lastRefreshAt,
       nextRefreshAt,
       refreshing,
@@ -139,4 +187,4 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, () => console.log(`sc-item-forge on :${PORT} — ${raw.length} items indexed`));
+server.listen(PORT, () => console.log(`sc-item-forge on :${PORT} — ${raw.length} items, ${commRaw.length} commodities indexed`));

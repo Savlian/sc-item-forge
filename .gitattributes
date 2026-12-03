@@ -1,1 +1,5 @@
 data/*.json linguist-generated
+data/comm_prices.json linguist-generated
+data/commodities.json linguist-generated
+data/commodities_raw.json linguist-generated
+public/data/commodities.json linguist-generated

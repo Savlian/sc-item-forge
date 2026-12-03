@@ -29,6 +29,9 @@ input[type=search] { flex: 1; min-width: 220px; }
 .pill.bp { color: #38d47f; border-color: #38d47f; background: rgba(56,212,127,.08); font-weight: 600; }
 .statline { margin-top: 8px; font-size: 12px; color: var(--dim); }
 .statline b { color: var(--text); }
+.statline .good { color: var(--good); }
+.dpShop.best { border-color: var(--good); }
+.dpShop.best .price { color: var(--good); }
 #cmpTable { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; background: var(--panel); border-radius: 8px; }
 th, td { padding: 9px 14px; border-bottom: 1px solid var(--edge); text-align: left; font-size: 13px; }
