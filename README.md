@@ -38,3 +38,20 @@ and ground vehicles (crew, cargo, dimensions, speeds, aUEC/pledge prices), with 
 availability and prices where recorded.
 
 Not affiliated with CIG or Cloud Imperium.
+
+### Commodities tab
+
+232 commodities with per-location terminal prices (buy/sell, SCU stock, data
+freshness) from FleetYards' crowdsource data. Best-margin sort ranks trade
+opportunities. Pipeline: `tools/fetch_commodities.py` (checkpointed cache in
+`data/comm_prices.json`); the weekly server refresh runs it after `fetch_data.py`.
+
+### Deploying to sc.thmms.org
+
+Live site = Caddy `file_server` on the Lightsail box (mms6.thmms.org), reading
+the `caddy-config` docker volume. Deploy = replace the files:
+
+    python3 tools/build_static.py && tools/deploy.sh
+
+The script retries around Lightsail's SSH rate-limiting (waits ~105s between
+attempts) and verifies the deployed data over HTTPS.
