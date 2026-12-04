@@ -313,7 +313,7 @@ function renderCommodities() {
     if (c.bestBuy) stats.push(`buy ₡ <b>${c.bestBuy.price.toLocaleString()}</b>`);
     if (c.margin > 0) stats.push(`<b class="good">₡ ${c.margin.toLocaleString()}</b> margin`);
     el.innerHTML = `<h3>${esc(c.name)}</h3><div class="mfg">${esc(COMM_TYPE_LABELS[c.itemType] || c.itemType || '—')}</div>
-      <div class="tags">${(c.buys || []).length ? `<span class="pill">${c.buys.length} buyers</span>` : ''}${(c.sells || []).length ? `<span class="pill bp">${c.sells.length} sellers</span>` : ''}${c.refinesInto ? '<span class="pill bp">refines</span>' : ''}${c.retired ? '<span class="pill hot">retired</span>' : ''}</div>
+      <div class="tags">${(c.buys || []).length ? `<span class="pill">${c.buys.length} buyers</span>` : ''}${(c.sells || []).length ? `<span class="pill bp">${c.sells.length} sellers</span>` : ''}${c.refinesInto ? '<span class="pill bp">refines</span>' : ''}${c.mining ? '<span class="pill hot">minable</span>' : ''}${c.retired ? '<span class="pill hot">retired</span>' : ''}</div>
       <div class="statline">${stats.join(' · ')}</div>`;
     el.onclick = (e) => { e.stopPropagation(); openCommDetail(c.slug); };
     g.appendChild(el);
@@ -331,6 +331,19 @@ function openCommDetail(slug) {
   const sells = (i.sells || []).map(r => row(r)).join('');
   $('#dpBody').innerHTML = `
     ${i.desc ? `<div class="dpDesc">${esc(i.desc)}</div>` : ''}
+    ${i.mining ? `<div class="dpSec"><h4>Mining signature</h4><div class="dpStats">
+      ${i.mining.instability ? `<div class="dpStat"><div class="k">Instability</div><div class="v">${esc(i.mining.instability)}</div></div>` : ''}
+      ${i.mining.resistance ? `<div class="dpStat"><div class="k">Resistance</div><div class="v">${esc(i.mining.resistance)}</div></div>` : ''}
+      ${i.mining.signature ? `<div class="dpStat"><div class="k">Signature</div><div class="v">${esc(i.mining.signature)}</div></div>` : ''}
+      ${i.mining.acquisition ? `<div class="dpStat"><div class="k">Acquisition</div><div class="v">${esc(i.mining.acquisition)}</div></div>` : ''}
+    </div></div>` : ''}
+    ${i.foundAt ? `<div class="dpSec"><h4>Found at</h4><div class="dpStats">
+      ${i.foundAt.systems ? `<div class="dpStat"><div class="k">Star systems</div><div class="v">${esc(i.foundAt.systems.join(', '))}</div></div>` : ''}
+      ${i.foundAt.planets ? `<div class="dpStat"><div class="k">Planets</div><div class="v">${esc(i.foundAt.planets.join(', '))}</div></div>` : ''}
+      ${i.foundAt.moons ? `<div class="dpStat"><div class="k">Moons</div><div class="v">${esc(i.foundAt.moons.join(', '))}</div></div>` : ''}
+      ${i.foundAt.belts ? `<div class="dpStat"><div class="k">Asteroid belts</div><div class="v">${esc(i.foundAt.belts.join(', '))}</div></div>` : ''}
+      ${i.foundAt.pois ? `<div class="dpStat"><div class="k">Points of interest</div><div class="v">${esc(i.foundAt.pois.join(', '))}</div></div>` : ''}
+    </div></div>` : ''}
     <div class="dpSec"><h4>Details</h4><div class="dpStats">
       ${sizes ? `<div class="dpStat"><div class="k">Container sizes</div><div class="v">${esc(sizes)}</div></div>` : ''}
       ${i.refinesInto ? `<div class="dpStat"><div class="k">Refines into</div><div class="v">${esc(i.refinesInto)}</div></div>` : ''}
